@@ -7,14 +7,14 @@ v = json.load(open("next.json"))
 if not v:
     print("nothing to post"); sys.exit(0)
 url = f"https://raw.githubusercontent.com/{REPO}/{BRANCH}/videos/{v['name']}.mp4"
-q = json.dumps  # valid GraphQL string literals
+q = json.dumps
 def meta(service):
     if service == "instagram":
         return "metadata: { instagram: { type: reel, shouldShareToFeed: true, isAiGenerated: true } }"
     if service == "youtube":
         return "metadata: { youtube: { type: short, title: %s, categoryId: \"27\", privacy: public } }" % q(v["title"] + " #shorts")
     return "metadata: { tiktok: { isAiGenerated: true } }"
-ok = True
+okset = set()
 for service, cid in CH.items():
     query = """mutation { createPost(input: { text: %s channelId: "%s" schedulingType: automatic mode: shareNow
       assets: [{ video: { url: %s } }] %s }) {
@@ -26,10 +26,11 @@ for service, cid in CH.items():
     except Exception as e:
         r = {"error": str(e)}
     print(service, json.dumps(r, ensure_ascii=False))
-    res = (r.get("data") or {}).get("createPost") or {}
-    if "post" not in res: ok = False
-if ok:
+    if "post" in ((r.get("data") or {}).get("createPost") or {}): okset.add(service)
+# the video counts as done when Instagram and TikTok accepted it; YouTube may hit its own daily limit
+if {"instagram", "tiktok"} <= okset:
     done = json.load(open("posted.json")) if os.path.exists("posted.json") else []
     done.append(v["name"]); json.dump(done, open("posted.json", "w"))
+    if "youtube" not in okset: print("YOUTUBE_NOT_ACCEPTED", v["name"])
 else:
-    print("SOME POSTS FAILED, not marking as posted"); sys.exit(1)
+    print("INSTAGRAM/TIKTOK FAILED, will retry next run"); sys.exit(1)
